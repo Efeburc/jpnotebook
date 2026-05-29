@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>notebook</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f9f6f0;
+      --text: #1a1a1a;
+      --border: #d0cac0;
+      --toolbar-bg: #f0ece4;
+      --btn: #7a7060;
+      --btn-hover: #3a3020;
+      --saved: #888;
+      --sidebar-active: #d8d0c4;
+      --sidebar-hover: #e4dfd6;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a1a18;
+        --text: #e8e4dc;
+        --border: #3a3830;
+        --toolbar-bg: #222220;
+        --btn: #888070;
+        --btn-hover: #c8c4bc;
+        --saved: #666;
+        --sidebar-active: #2e2e2a;
+        --sidebar-hover: #282824;
+      }
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      font-family: var(--font-gothic);
+    }
+
+    /* ── Font stacks ── */
+    :root {
+      --font-gothic: 'Hiragino Kaku Gothic Pro', 'Noto Sans JP', 'Yu Gothic', sans-serif;
+      --font-mincho: 'Hiragino Mincho Pro', 'Noto Serif JP', 'Yu Mincho', 'BIZ UDMincho', serif;
+    }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--btn);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+    button {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--btn);
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1.6;
+      transition: color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    button:hover { color: var(--btn-hover); border-color: var(--btn-hover); }
+    button.active { color: var(--btn-hover); border-color: var(--btn-hover); background: var(--sidebar-active); }
+
+    /* ── Date nav ── */
+    #date-label {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--btn);
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    #date-label:hover { color: var(--btn-hover); border-color: var(--btn-hover); }
+    #date-label.is-today { font-weight: bold; }
+
+    /* ── Days panel ── */
+    #days-panel {
+      position: absolute;
+      top: 36px;
+      left: 10px;
+      background: var(--toolbar-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 0;
+      min-width: 175px;
+      max-height: 260px;
+      overflow-y: auto;
+      z-index: 100;
+      display: none;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      font-family: var(--font-gothic);
+    }
+    #days-panel.open { display: block; }
+    .day-entry {
+      padding: 5px 14px;
+      cursor: pointer;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .day-entry:hover { background: var(--sidebar-hover); }
+    .day-entry.active { background: var(--sidebar-active); font-weight: bold; }
+    .day-chars { color: var(--saved); font-size: 11px; }
+    .panel-empty { padding: 8px 14px; color: var(--saved); font-size: 12px; }
+
+    /* ── Status strip ── */
+    #status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #char-count { color: var(--saved); font-size: 11px; }
+    #saved-indicator { color: var(--saved); opacity: 0; transition: opacity 0.4s; }
+    #saved-indicator.show { opacity: 1; }
+
+    /* ── Main ── */
+    #main { flex: 1; overflow: hidden; position: relative; }
+
+    /* ── Editor: horizontal (default) ── */
+    #editor {
+      width: 100%;
+      height: 100%;
+      padding: 32px 48px;
+      outline: none;
+      font-size: 18px;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-y: auto;
+      cursor: text;
+      font-family: inherit;
+    }
+
+    #editor:empty::before {
+      content: attr(data-placeholder);
+      color: var(--border);
+      pointer-events: none;
+    }
+
+    /* ── Editor: vertical mode ── */
+    #editor.vertical {
+      writing-mode: vertical-rl;
+      height: 100%;
+      width: auto;
+      min-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 32px;
+    }
+
+    /* Mincho font */
+    body.mincho, body.mincho #days-panel { font-family: var(--font-mincho); }
+
+    @media (max-width: 600px) {
+      #editor { padding: 20px 16px; }
+      #editor.vertical { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="toolbar">
+
+  <!-- Date nav -->
+  <button id="btn-prev" title="Previous saved day">‹</button>
+  <span id="date-label" title="Click to see all saved days"></span>
+  <button id="btn-next" title="Next saved day">›</button>
+  <button id="btn-today">today</button>
+
+  <div class="sep"></div>
+
+  <!-- Font size -->
+  <button id="btn-smaller">A−</button>
+  <span id="font-size-display" style="min-width:26px;text-align:center">18</span>
+  <button id="btn-larger">A+</button>
+
+  <div class="sep"></div>
+
+  <!-- Font family -->
+  <button id="btn-font" title="Toggle Mincho / Gothic">明</button>
+
+  <!-- Vertical mode -->
+  <button id="btn-vert" title="Toggle vertical text">縦</button>
+
+  <div class="sep"></div>
+
+  <button id="btn-clear">clear</button>
+
+  <!-- Status -->
+  <div id="status">
+    <span id="char-count"></span>
+    <span id="saved-indicator">saved</span>
+  </div>
+</div>
+
+<div id="days-panel"></div>
+
+<div id="main">
+  <div
+    id="editor"
+    contenteditable="true"
+    spellcheck="false"
+    data-placeholder="Paste or type text here…"
+  ></div>
+</div>
+
+<script>
+  // ── Storage ──────────────────────────────────────────────────────
+  const DATES_KEY   = 'jpnotebook-dates';
+  const NOTE_PREFIX = 'jpnotebook-note-';
+  const FONT_KEY    = 'jpnotebook-fontsize';
+  const FTYPE_KEY   = 'jpnotebook-fonttype';   // 'gothic' | 'mincho'
+  const VERT_KEY    = 'jpnotebook-vertical';    // '1' | ''
+
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+
+  const getSavedDates = () => { try { return JSON.parse(localStorage.getItem(DATES_KEY)) || []; } catch { return []; } };
+  const saveDates = arr => localStorage.setItem(DATES_KEY, JSON.stringify(arr));
+
+  const loadNote = date => localStorage.getItem(NOTE_PREFIX + date) || '';
+  function saveNote(date, html) {
+    const text = html.replace(/<[^>]+>/g, '').trim();
+    if (!text) {
+      localStorage.removeItem(NOTE_PREFIX + date);
+      saveDates(getSavedDates().filter(d => d !== date));
+    } else {
+      localStorage.setItem(NOTE_PREFIX + date, html);
+      const dates = getSavedDates();
+      if (!dates.includes(date)) { dates.push(date); dates.sort(); saveDates(dates); }
+    }
+  }
+
+  // ── Elements ─────────────────────────────────────────────────────
+  const editor      = document.getElementById('editor');
+  const savedEl     = document.getElementById('saved-indicator');
+  const fontDisplay = document.getElementById('font-size-display');
+  const dateLabel   = document.getElementById('date-label');
+  const daysPanel   = document.getElementById('days-panel');
+  const charCount   = document.getElementById('char-count');
+  const btnFont     = document.getElementById('btn-font');
+  const btnVert     = document.getElementById('btn-vert');
+
+  // ── State ────────────────────────────────────────────────────────
+  let currentDate = todayStr();
+  let fontSize    = parseInt(localStorage.getItem(FONT_KEY)) || 18;
+  let isMincho    = localStorage.getItem(FTYPE_KEY) === 'mincho';
+  let isVertical  = localStorage.getItem(VERT_KEY) === '1';
+  let saveTimer   = null;
+  let hideSaved   = null;
+
+  // ── Init ─────────────────────────────────────────────────────────
+  applyFontSize();
+  applyFontType();
+  applyVertical();
+  loadDay(currentDate);
+
+  // ── Editor events ────────────────────────────────────────────────
+  editor.addEventListener('input', () => {
+    updateCharCount();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveNote(currentDate, editor.innerHTML);
+      showSaved();
+      renderDaysPanel();
+    }, 600);
+  });
+
+  editor.addEventListener('paste', e => {
+    e.preventDefault();
+    document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+  });
+
+  // ── Day loading ──────────────────────────────────────────────────
+  document.getElementById('btn-prev').addEventListener('click', () => navigateDay(-1));
+  document.getElementById('btn-next').addEventListener('click', () => navigateDay(+1));
+  document.getElementById('btn-today').addEventListener('click', () => loadDay(todayStr()));
+
+  function navigateDay(dir) {
+    const dates = getSavedDates();
+    if (!dates.length) return;
+    const idx = dates.indexOf(currentDate);
+    const next = idx === -1
+      ? (dir < 0 ? dates[dates.length - 1] : dates[0])
+      : dates[idx + dir];
+    if (next) loadDay(next);
+  }
+
+  function loadDay(date) {
+    clearTimeout(saveTimer);
+    if (currentDate !== date) saveNote(currentDate, editor.innerHTML);
+    currentDate = date;
+    editor.innerHTML = loadNote(date);
+    updateDateLabel();
+    updateCharCount();
+    renderDaysPanel();
+    closePanel();
+  }
+
+  function updateDateLabel() {
+    dateLabel.textContent = currentDate;
+    dateLabel.classList.toggle('is-today', currentDate === todayStr());
+  }
+
+  // ── Days panel ───────────────────────────────────────────────────
+  dateLabel.addEventListener('click', e => {
+    e.stopPropagation();
+    daysPanel.classList.toggle('open');
+    if (daysPanel.classList.contains('open')) renderDaysPanel();
+  });
+  document.addEventListener('click', () => closePanel());
+  daysPanel.addEventListener('click', e => e.stopPropagation());
+  function closePanel() { daysPanel.classList.remove('open'); }
+
+  function renderDaysPanel() {
+    const dates = getSavedDates().slice().reverse();
+    if (!dates.length) {
+      daysPanel.innerHTML = '<div class="panel-empty">No saved days yet.</div>';
+      return;
+    }
+    daysPanel.innerHTML = dates.map(d => {
+      const chars = loadNote(d).replace(/<[^>]+>/g, '').trim().length;
+      const label = d === todayStr() ? `${d} (today)` : d;
+      return `<div class="day-entry${d === currentDate ? ' active' : ''}" data-date="${d}">
+        <span>${label}</span><span class="day-chars">${chars} ch</span>
+      </div>`;
+    }).join('');
+    daysPanel.querySelectorAll('.day-entry').forEach(el =>
+      el.addEventListener('click', () => loadDay(el.dataset.date))
+    );
+  }
+
+  // ── Font size ────────────────────────────────────────────────────
+  document.getElementById('btn-smaller').addEventListener('click', () => {
+    if (fontSize > 10) { fontSize -= 2; applyFontSize(); }
+  });
+  document.getElementById('btn-larger').addEventListener('click', () => {
+    if (fontSize < 48) { fontSize += 2; applyFontSize(); }
+  });
+  function applyFontSize() {
+    editor.style.fontSize = fontSize + 'px';
+    fontDisplay.textContent = fontSize;
+    localStorage.setItem(FONT_KEY, fontSize);
+  }
+
+  // ── Font type ────────────────────────────────────────────────────
+  btnFont.addEventListener('click', () => {
+    isMincho = !isMincho;
+    applyFontType();
+  });
+  function applyFontType() {
+    document.body.classList.toggle('mincho', isMincho);
+    btnFont.classList.toggle('active', isMincho);
+    btnFont.title = isMincho ? 'Switch to Gothic (ゴシック)' : 'Switch to Mincho (明朝)';
+    localStorage.setItem(FTYPE_KEY, isMincho ? 'mincho' : 'gothic');
+  }
+
+  // ── Vertical mode ────────────────────────────────────────────────
+  btnVert.addEventListener('click', () => {
+    isVertical = !isVertical;
+    applyVertical();
+  });
+  function applyVertical() {
+    editor.classList.toggle('vertical', isVertical);
+    btnVert.classList.toggle('active', isVertical);
+    localStorage.setItem(VERT_KEY, isVertical ? '1' : '');
+  }
+
+  // ── Clear ────────────────────────────────────────────────────────
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    if (!editor.textContent.trim()) return;
+    if (confirm(`Clear the note for ${currentDate}?`)) {
+      editor.innerHTML = '';
+      saveNote(currentDate, '');
+      updateCharCount();
+      renderDaysPanel();
+    }
+  });
+
+  // ── Char count ───────────────────────────────────────────────────
+  function updateCharCount() {
+    const n = editor.textContent.replace(/\s/g, '').length;
+    charCount.textContent = n > 0 ? `${n} chars` : '';
+  }
+
+  // ── Saved flash ──────────────────────────────────────────────────
+  function showSaved() {
+    savedEl.classList.add('show');
+    clearTimeout(hideSaved);
+    hideSaved = setTimeout(() => savedEl.classList.remove('show'), 1500);
+  }
+</script>
+</body>
+</html>
